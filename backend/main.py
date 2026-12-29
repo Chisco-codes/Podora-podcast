@@ -58,6 +58,17 @@ class Podcast(BaseModel):
     rss_url: str | None
     website_url: str | None
     artwork_url: str | None
+    category_id: int | None = None
+    category_slug: str | None = None
+    category_name: str | None = None
+
+
+class Category(BaseModel):
+    id: int
+    slug: str
+    name: str
+    description: str | None = None
+    podcast_count: int = 0
 
 
 # Small beta analytics event model.
@@ -322,19 +333,58 @@ def search_episodes(
         "results": [dict(row) for row in rows]
     }
     
-# Podcasts Endpoint
-@app.get("/podcasts", response_model=list[Podcast])
-def get_podcasts():
+# Categories Endpoint
+@app.get("/categories", response_model=list[Category])
+def get_categories():
     connection = get_db_connection()
 
     rows = connection.execute(
         """
-        SELECT *
-        FROM podcasts
-        ORDER BY id
+        SELECT
+            categories.id,
+            categories.slug,
+            categories.name,
+            categories.description,
+            COUNT(podcast_categories.podcast_id) AS podcast_count
+        FROM categories
+        LEFT JOIN podcast_categories
+            ON podcast_categories.category_id = categories.id
+        GROUP BY categories.id
+        ORDER BY categories.id
         """
     ).fetchall()
 
+    connection.close()
+    return [dict(row) for row in rows]
+
+
+# Podcasts Endpoint
+# Optional filter example: /podcasts?category=ai-software-engineering
+@app.get("/podcasts", response_model=list[Podcast])
+def get_podcasts(category: str | None = Query(None)):
+    connection = get_db_connection()
+
+    sql = """
+        SELECT
+            podcasts.*,
+            categories.id AS category_id,
+            categories.slug AS category_slug,
+            categories.name AS category_name
+        FROM podcasts
+        LEFT JOIN podcast_categories
+            ON podcast_categories.podcast_id = podcasts.id
+        LEFT JOIN categories
+            ON categories.id = podcast_categories.category_id
+    """
+    params = []
+
+    if category:
+        sql += " WHERE categories.slug = ?"
+        params.append(category)
+
+    sql += " ORDER BY podcasts.id"
+
+    rows = connection.execute(sql, params).fetchall()
     connection.close()
 
     return [dict(row) for row in rows]

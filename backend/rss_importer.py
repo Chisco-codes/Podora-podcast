@@ -335,5 +335,5 @@ def import_podcast(rss_url):
 
 if __name__ == "__main__":
     import_podcast(
-        "https://www.kdnuggets.com/feed"
+        "https://feeds.acast.com/public/shows/software-unscripted"
     )

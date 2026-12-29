@@ -5,6 +5,7 @@ import EpisodeCard from "./components/EpisodeCard";
 import AudioPlayer from "./components/AudioPlayer";
 import PodcastPage from "./components/PodcastPage";
 import EpisodePage from "./components/EpisodePage";
+import PodcastShelf from "./components/PodcastShelf";
 
 import "./App.css";
 
@@ -70,6 +71,7 @@ function App() {
 
   const [podcasts, setPodcasts] = useState([]);
   const [selectedPodcast, setSelectedPodcast] = useState(null);
+  const [featuredEpisode, setFeaturedEpisode] = useState(null);
 
   const [podcastEpisodes, setPodcastEpisodes] = useState([]);
   const [podcastTotalEpisodes, setPodcastTotalEpisodes] =
@@ -86,6 +88,34 @@ function App() {
 
   const [isSearchingPodcastEpisodes, setIsSearchingPodcastEpisodes] =
     useState(false);
+
+  // Selected lane in "Explore podcasts" (null = All)
+  const [selectedCategory, setSelectedCategory] =
+    useState(null);
+
+  // Show three category rows until the listener asks for more
+  const [showAllCategories, setShowAllCategories] =
+    useState(false);
+
+  // Build the lanes from the loaded podcasts, in category order
+  const categories = [
+    ...new Map(
+      podcasts
+        .filter((podcast) => podcast.category_slug)
+        .sort((a, b) => a.category_id - b.category_id)
+        .map((podcast) => [
+          podcast.category_slug,
+          podcast.category_name,
+        ])
+    ),
+  ];
+
+  const visiblePodcasts = selectedCategory
+    ? podcasts.filter(
+        (podcast) =>
+          podcast.category_slug === selectedCategory
+      )
+    : podcasts;
 
   // -------------------------
   // EPISODE STATE
@@ -218,10 +248,14 @@ function App() {
 
         return response.json();
       })
-      .then((data) => {
-        setEpisodes(data.results);
-        setTotalEpisodes(data.total);
-      })
+     .then((data) => {
+  setEpisodes(data.results);
+  setTotalEpisodes(data.total);
+
+  if (page === 0 && data.results.length > 0) {
+    setFeaturedEpisode(data.results[0]);
+  }
+})
       .catch((error) => {
         console.error(
           "Error loading episodes:",
@@ -894,8 +928,8 @@ function App() {
                     FEATURED
                 ========================= */}
 
-                {episodes.length > 0 &&
-                  page === 0 && (
+                
+                     {episodes.length > 0 && (
                     <section className="featured-section">
                       <div className="section-heading">
                         <div>
@@ -915,11 +949,11 @@ function App() {
                         </div>
                       </div>
 
-                      {(() => {
-                        const featuredEpisode =
-                          episodes[0];
-
-                        const featuredPodcast =
+                       
+                     
+                     {(() => {
+                        
+                      const featuredPodcast =
                           podcasts.find(
                             (podcast) =>
                               podcast.title ===
@@ -1026,6 +1060,103 @@ function App() {
                   )}
 
                 {/* =========================
+                    EXPLORE PODCASTS
+                ========================= */}
+
+                <section className="podcasts-section">
+                  <div className="section-heading">
+                    <div>
+                      <p className="section-label">
+                        EXPLORE
+                      </p>
+
+                      <h2>
+                        Explore podcasts
+                      </h2>
+
+                      <p>
+                        Find a show and discover
+                        more episodes.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className="category-pills"
+                    role="group"
+                    aria-label="Filter podcasts by category"
+                  >
+                    {[[null, "All"], ...categories].map(
+                      ([slug, name]) => (
+                        <button
+                          type="button"
+                          key={slug ?? "all"}
+                          className="category-pill"
+                          aria-pressed={selectedCategory === slug}
+                          onClick={() =>
+                            setSelectedCategory(slug)
+                          }
+                        >
+                          {name}
+                        </button>
+                      )
+                    )}
+                  </div>
+
+                  {selectedCategory ? (
+                    <PodcastShelf
+                      layout="grid"
+                      title={
+                        new Map(categories).get(selectedCategory)
+                      }
+                      podcasts={visiblePodcasts}
+                      onOpen={handleOpenPodcast}
+                    />
+                  ) : (
+                    (showAllCategories
+                      ? [...categories, [null, "Other shows"]]
+                      : categories.slice(0, 3)
+                    ).map(
+                      ([slug, name]) => {
+                        const shows = podcasts.filter(
+                          (podcast) =>
+                            (podcast.category_slug ?? null) === slug
+                        );
+
+                        return shows.length > 0 ? (
+                          <PodcastShelf
+                            key={slug ?? "other"}
+                            title={name}
+                            podcasts={shows}
+                            onOpen={handleOpenPodcast}
+                            onSeeAll={
+                              slug
+                                ? () => setSelectedCategory(slug)
+                                : undefined
+                            }
+                          />
+                        ) : null;
+                      }
+                    )
+                  )}
+
+                  {!selectedCategory && categories.length > 3 && (
+                    <button
+                      type="button"
+                      className="category-pill"
+                      aria-expanded={showAllCategories}
+                      onClick={() =>
+                        setShowAllCategories(!showAllCategories)
+                      }
+                    >
+                      {showAllCategories
+                        ? "Show fewer categories"
+                        : "Show all categories"}
+                    </button>
+                  )}
+                </section>
+
+                {/* =========================
                     LATEST EPISODES
                 ========================= */}
 
@@ -1122,74 +1253,6 @@ function App() {
                     >
                       Next
                     </button>
-                  </div>
-                </section>
-
-                {/* =========================
-                    EXPLORE PODCASTS
-                ========================= */}
-
-                <section className="podcasts-section">
-                  <div className="section-heading">
-                    <div>
-                      <p className="section-label">
-                        EXPLORE
-                      </p>
-
-                      <h2>
-                        Explore podcasts
-                      </h2>
-
-                      <p>
-                        Find a show and discover
-                        more episodes.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="podcast-explore-grid">
-                    {podcasts.map((podcast) => (
-                      <button
-                        type="button"
-                        key={podcast.id}
-                        className="podcast-explore-item"
-                        onClick={() =>
-                          handleOpenPodcast(
-                            podcast
-                          )
-                        }
-                      >
-                        <div className="podcast-explore-artwork">
-                          {podcast.artwork_url ? (
-                            <img
-                              src={
-                                podcast.artwork_url
-                              }
-                              alt={`${podcast.title} artwork`}
-                            />
-                          ) : (
-                            <div className="podcast-explore-artwork-placeholder">
-                              PODCAST
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="podcast-explore-content">
-                          <h3>
-                            {podcast.title}
-                          </h3>
-
-                          <p className="podcast-explore-description">
-                            {podcast.description ||
-                              "Discover episodes from this podcast."}
-                          </p>
-
-                          <span className="podcast-explore-link">
-                            View podcast →
-                          </span>
-                        </div>
-                      </button>
-                    ))}
                   </div>
                 </section>
               </>
