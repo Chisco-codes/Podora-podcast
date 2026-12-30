@@ -19,6 +19,13 @@ function PodcastPage({
   const [searchInput, setSearchInput] =
     useState(episodeSearchQuery || "");
 
+  // Remember which podcast is expanded, so a new one starts collapsed
+  const [expandedId, setExpandedId] = useState(null);
+
+  const isExpanded = expandedId === podcast.id;
+  const isLongDescription =
+    (podcast.description?.length || 0) > 280;
+
   const isSearching = Boolean(
     episodeSearchQuery?.trim()
   );
@@ -75,9 +82,28 @@ function PodcastPage({
 
           <h1>{podcast.title}</h1>
 
-          <p className="podcast-page-description">
+          <p
+            className={
+              isLongDescription && !isExpanded
+                ? "podcast-page-description is-collapsed"
+                : "podcast-page-description"
+            }
+          >
             {podcast.description}
           </p>
+
+          {isLongDescription && (
+            <button
+              type="button"
+              className="read-more-button"
+              aria-expanded={isExpanded}
+              onClick={() =>
+                setExpandedId(isExpanded ? null : podcast.id)
+              }
+            >
+              {isExpanded ? "Show less" : "Read more"}
+            </button>
+          )}
 
           <p className="podcast-page-count">
             {totalEpisodes} episodes

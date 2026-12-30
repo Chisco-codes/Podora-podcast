@@ -163,7 +163,9 @@ def import_podcast(rss_url):
         # GET EPISODE GUID
         # --------------------------------
 
-        guid = episode.get("id")
+        guid = episode.get("id") or next(
+    (e.get("href") for e in episode.get("enclosures", [])), None
+     )
 
         if not guid:
 
@@ -335,5 +337,5 @@ def import_podcast(rss_url):
 
 if __name__ == "__main__":
     import_podcast(
-        "https://feeds.acast.com/public/shows/software-unscripted"
+        "https://librivox.org/rss/2921"
     )

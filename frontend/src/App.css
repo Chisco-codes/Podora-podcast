@@ -2597,3 +2597,56 @@ main {
   .shelf-row { grid-auto-columns: 150px; }
   .shelf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Podcast page: collapsible description and episode card spacing */
+.podcast-page-description.is-collapsed {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.read-more-button {
+  display: block;
+  margin-bottom: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.episode-card { padding-left: 16px; padding-right: 16px; }
+
+/* Audio bar: close button on the same row, progress line inside the box */
+.audio-player.audio-player {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding-bottom: 16px;
+}
+.audio-player.audio-player audio { grid-column: auto; width: 1px; height: 1px; }
+.audio-player .audio-player-progress { bottom: 5px; }
+
+/* Featured: compact card */
+.featured-section .featured-episode {
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 28px;
+  align-items: center;
+  padding: 20px;
+  border: 1px solid #e4e4e0;
+  border-radius: 18px;
+  background: #fff;
+}
+.featured-section .featured-artwork,
+.featured-section .featured-artwork img,
+.featured-section .featured-artwork-placeholder {
+  min-height: 0;
+  aspect-ratio: 1;
+}
+.featured-section .featured-title { font-size: clamp(22px, 2.6vw, 32px); letter-spacing: -0.5px; }
+.featured-section .featured-description { -webkit-line-clamp: 3; }
+
+@media (max-width: 600px) {
+  .featured-section .featured-episode { grid-template-columns: 1fr; gap: 16px; }
+  .featured-section .featured-artwork { max-width: 180px; }
+}
