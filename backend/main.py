@@ -14,6 +14,8 @@ from show_page import router as show_router
 
 
 app = FastAPI()
+from videos import router as video_router
+app.include_router(video_router)
 app.include_router(search_router)
 app.include_router(latest_router)
 app.include_router(show_router)

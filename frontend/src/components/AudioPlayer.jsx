@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import "./AudioPlayer.css";
+import VideoPanel from "./VideoPanel";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 
@@ -57,6 +60,8 @@ function AudioPlayer({
   const [duration, setDuration] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [tucked, setTucked] = useState(false);
+  const [videoId, setVideoId] = useState(null);
+  const [watching, setWatching] = useState(false);
   const [failed, setFailed] = useState(false);
   const [speed, setSpeed] = useState(() => readSaved("podora:speed", 1));
   const [volume, setVolume] = useState(() => readSaved("podora:volume", 1));
@@ -135,6 +140,25 @@ function AudioPlayer({
     window.addEventListener("podora:toggle", toggle);
     return () => window.removeEventListener("podora:toggle", toggle);
   }, []);
+
+  // Audio is the default; ask whether this episode also has a video
+  useEffect(() => {
+    setVideoId(null);
+    setWatching(false);
+    if (!episode?.id) return undefined;
+
+    const controller = new AbortController();
+    fetch(`${API_URL}/videos/${episode.id}`, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => setVideoId(data?.video_id ?? null))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [episode?.id]);
+
+  function watchVideo() {
+    audioRef.current?.pause();
+    setWatching(true);
+  }
 
   function openShow() {
     setExpanded(false);
@@ -279,6 +303,7 @@ function AudioPlayer({
         onLoadedMetadata={handleLoadedMetadata}
         onTimeUpdate={handleTimeUpdate}
         onPlay={() => {
+          setWatching(false);
           setIsPlaying(true);
           setFailed(false);
           track("audio_play", audioRef.current.currentTime);
@@ -335,6 +360,17 @@ function AudioPlayer({
           <button type="button" onClick={onClose} aria-label="Close player">×</button>
         </div>
       </div>
+
+      {videoId && !mini && (
+        <button type="button" className="player-watch" onClick={watchVideo}>
+          ▷ Watch video
+        </button>
+      )}
+
+      {watching && videoId && (
+        <VideoPanel videoId={videoId} title={episode.title}
+          onClose={() => setWatching(false)} />
+      )}
 
       <div className="player-timeline">
         <span>{formatTime(currentTime)}</span>

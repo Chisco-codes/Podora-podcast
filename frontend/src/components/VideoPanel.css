@@ -1,0 +1,7 @@
+.video-panel { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; padding: 12px; background: rgba(0, 0, 0, 0.85); }
+.video-box { display: grid; gap: 10px; width: min(900px, 100%); color: #fff; }
+.video-box iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; }
+.video-box button { justify-self: end; padding: 8px 14px; border: 1px solid #777; border-radius: 999px; background: #171717; color: #fff; cursor: pointer; }
+.video-box a { color: #ccc; font-size: 13px; }
+.player .player-watch { align-self: center; margin-top: 6px; padding: 4px 12px; border: 1px solid #666; border-radius: 999px; font-size: 12px; }
+.video-panel .video-box a { justify-self: start; }
