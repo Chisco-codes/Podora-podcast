@@ -9,11 +9,14 @@ from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from search import router as search_router
 from latest import router as latest_router
+from show_page import router as show_router
+
 
 
 app = FastAPI()
 app.include_router(search_router)
 app.include_router(latest_router)
+app.include_router(show_router)
 
 @app.get("/health")
 def health_check():

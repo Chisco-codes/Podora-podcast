@@ -1,0 +1,32 @@
+.show { max-width: 760px; margin: 0 auto; padding-top: 24px; }
+.show-header { display: flex; align-items: center; gap: 20px; }
+.show-header img, .show-no-art { flex-shrink: 0; width: 120px; height: 120px; border-radius: 14px; object-fit: cover; }
+.show-no-art { display: grid; place-items: center; background: #ecece8; }
+.show-header div { min-width: 0; }
+.show-header h1 { margin: 0 0 6px; font-size: clamp(22px, 4vw, 34px); line-height: 1.15; overflow-wrap: anywhere; }
+.show-header small, .show-count { color: #777; font-size: 13px; }
+.show-about { margin: 16px 0 6px; color: #555; line-height: 1.6; overflow-wrap: anywhere; }
+.show-about.is-short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.show-link { padding: 0; border: 0; background: none; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+.show-tools { display: flex; gap: 8px; margin: 24px 0 8px; }
+.show-tools input, .show-tools select { height: 42px; border: 1px solid #d8d8d3; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; }
+.show-tools input { flex: 1; min-width: 0; padding: 0 14px; }
+.show-tools select { padding: 0 8px; }
+
+.show-list { list-style: none; margin: 0; padding: 0; }
+.show-list li { display: flex; gap: 14px; padding: 16px 8px; border-bottom: 1px solid #e4e4e0; }
+.show-list li.is-active { background: #ecece8; border-radius: 12px; }
+.show-list li > div { min-width: 0; }
+.show-play { flex-shrink: 0; width: 40px; height: 40px; border: 1px solid #d4d4d0; border-radius: 50%; background: #fff; cursor: pointer; }
+.is-active .show-play { background: #171717; color: #fff; }
+.show-title { padding: 0; border: 0; background: none; font-weight: 700; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.show-list p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 4px 0; color: #666; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.show-list small { color: #888; font-size: 12px; }
+.show-more { display: block; margin: 24px auto; padding: 12px 24px; border: 1px solid #d4d4d0; border-radius: 999px; background: #fff; cursor: pointer; }
+.show-status { text-align: center; color: #777; }
+
+@media (max-width: 500px) {
+  .show-header img, .show-no-art { width: 84px; height: 84px; }
+  .show-list li { gap: 10px; padding-inline: 0; }
+}

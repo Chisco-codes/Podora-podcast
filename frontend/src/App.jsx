@@ -1270,6 +1270,10 @@ function App() {
         {currentView === "podcast" &&
           selectedPodcast && (
             <PodcastPage
+              key={selectedPodcast?.id}
+              apiUrl={API_URL}
+              currentId={currentEpisode?.id}
+              isPlaying={isAudioPlaying}
               podcast={selectedPodcast}
               episodes={
                 podcastEpisodeSearchQuery

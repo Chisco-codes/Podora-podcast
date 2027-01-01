@@ -102,3 +102,11 @@
 .player[data-tucked="true"] .player-buttons button:not(.player-play) { display: none; }
 
 body.has-player { padding-bottom: 130px; }
+
+/* Sit on the left when hidden, so it doesn't cover buttons on the right */
+.player[data-tucked="true"] { left: 12px; right: auto; }
+
+.player[data-tucked="true"] { left: auto; right: 8px; padding: 5px; }
+.player[data-tucked="true"] .player-art,
+.player[data-tucked="true"] .player-art img { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
+.player[data-tucked="true"] .player-play { width: 36px; height: 36px; }
