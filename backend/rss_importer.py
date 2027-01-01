@@ -337,5 +337,5 @@ def import_podcast(rss_url):
 
 if __name__ == "__main__":
     import_podcast(
-        "https://librivox.org/rss/2921"
+        "https://rss.amperwave.net/v2/feed/audacynetwork/4cbf0abf775be3cab2bd61a739939f1b"
     )

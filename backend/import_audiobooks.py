@@ -1,7 +1,6 @@
-"""Import a few English LibriVox audiobooks into their own category.
+"""Import English LibriVox audiobooks across multiple genres (including African works).
 
-Run from the backend folder:
-    python import_audiobooks.py
+Safe to run multiple times — preserves all existing podcasts and episodes.
 """
 
 import sqlite3
@@ -14,36 +13,60 @@ import rss_importer
 
 API_URL = "https://librivox.org/api/feed/audiobooks"
 HEADERS = {"User-Agent": "PodoraApp/1.0"}
-BOOKS_PER_GENRE = 3
+BOOKS_PER_QUERY = 3
 
 GENRES = [
     "Philosophy",
     "Business & Economics",
+    "Self-Help",
+    "Essays & Short Works",
     "Science Fiction",
     "History",
     "Biography & Autobiography",
     "Psychology",
+    "Mystery",
+    "Travel & Geography",
     "Short Stories",
 ]
 
+AFRICAN_KEYWORDS = [
+    "Africa",
+    "African",
+    "Nigeria",
+    "Ghana",
+    "Ashanti",
+    "Yoruba",
+    "Egypt",
+    "Ethiopia",
+    "Congo",
+    "Zulu",
+]
 
-def fetch_books(genre):
+
+def query_librivox(extra_params: dict) -> list[dict]:
     params = {
-        "genre": genre,
         "format": "json",
         "extended": 1,
         "coverart": 1,
-        "limit": 25,  # ask for extra, then keep English ones
+        "limit": 25,
+        **extra_params,
     }
-    response = httpx.get(API_URL, params=params, headers=HEADERS,
-                         timeout=30.0, follow_redirects=True)
+    response = httpx.get(
+        API_URL, params=params, headers=HEADERS, timeout=30.0, follow_redirects=True
+    )
     response.raise_for_status()
     books = response.json().get("books", [])
-    english = [b for b in books if b.get("language") == "English" and b.get("url_rss")]
-    return english[:BOOKS_PER_GENRE]
+    english = [
+        b
+        for b in books
+        if b.get("language") == "English"
+        and b.get("url_rss")
+        and int(b.get("num_sections") or 0) > 0
+    ]
+    return english[:BOOKS_PER_QUERY]
 
 
-def save_book_details(podcast_id, book):
+def save_book_details(podcast_id: int, book: dict):
     connection = sqlite3.connect(rss_importer.DB_PATH)
     with connection:
         connection.execute(
@@ -75,31 +98,45 @@ def save_book_details(podcast_id, book):
     connection.close()
 
 
-def main():
-    for genre in GENRES:
-        print(f"\n=== {genre} ===")
+def import_batch(books: list[dict], seen_urls: set[str]):
+    for book in books:
+        rss_url = book["url_rss"]
+        if rss_url in seen_urls:
+            continue
+        seen_urls.add(rss_url)
+
+        title = book.get("title")
         try:
-            books = fetch_books(genre)
+            if not feedparser.parse(rss_url).entries:
+                print(f"Skipped {title}: empty feed")
+                continue
+
+            podcast_id = rss_importer.import_podcast(rss_url)
+            save_book_details(podcast_id, book)
+        except Exception as error:
+            print(f"Skipped {title}: {error}")
+
+        time.sleep(2)
+
+
+def main():
+    seen_urls: set[str] = set()
+
+    for genre in GENRES:
+        print(f"\n=== Genre: {genre} ===")
+        try:
+            books = query_librivox({"genre": genre})
+            import_batch(books, seen_urls)
         except Exception as error:
             print(f"Could not fetch {genre}: {error}")
-            continue
 
-        if not books:
-            print("No English books found.")
-
-        for book in books:
-            title = book.get("title")
-            try:
-                if not feedparser.parse(book["url_rss"]).entries:
-                    print(f"Skipped {title}: empty feed")
-                    continue
-
-                podcast_id = rss_importer.import_podcast(book["url_rss"])
-                save_book_details(podcast_id, book)
-            except Exception as error:
-                print(f"Skipped {title}: {error}")
-
-            time.sleep(2)  # be polite to LibriVox
+    for keyword in AFRICAN_KEYWORDS:
+        print(f"\n=== African Keyword: {keyword} ===")
+        try:
+            books = query_librivox({"title": f"^{keyword}"})
+            import_batch(books, seen_urls)
+        except Exception as error:
+            print(f"Could not fetch {keyword}: {error}")
 
 
 if __name__ == "__main__":

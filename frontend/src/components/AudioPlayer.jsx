@@ -1,299 +1,368 @@
 import { useEffect, useRef, useState } from "react";
+import "./AudioPlayer.css";
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+
+function readSaved(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function save(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage can be unavailable; playback still works.
+  }
+}
+
+function savePosition(id, seconds) {
+  const positions = readSaved("podora:positions", {});
+  if (seconds > 0) positions[id] = Math.floor(seconds);
+  else delete positions[id];
+  save("podora:positions", positions);
+}
+
+function formatTime(seconds) {
+  const total = Math.floor(seconds || 0);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
 
 function AudioPlayer({
   episode,
   onClose,
   onTrackEvent,
   episodes,
+  podcasts,
   onChangeEpisode,
   onRequestNext,
+  autoPlay = true,
+  onOpenShow,
+  onPlayingChange,
 }) {
   const audioRef = useRef(null);
-  const lastProgressRef = useRef(0);
+  const loadedIdRef = useRef(null);
+  const lastSavedRef = useRef(0);
+  const lastTrackedRef = useRef(0);
+  const waitingForNextRef = useRef(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [tucked, setTucked] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [speed, setSpeed] = useState(() => readSaved("podora:speed", 1));
+  const [volume, setVolume] = useState(() => readSaved("podora:volume", 1));
+
+  const index = episodes?.findIndex((item) => item.id === episode?.id) ?? -1;
+  const previousEpisode = index > 0 ? episodes[index - 1] : null;
+  const nextEpisode =
+    index >= 0 && index < episodes.length - 1 ? episodes[index + 1] : null;
+
+  const podcast = podcasts?.find((item) => item.id === episode?.podcast_id);
+  const artwork = episode?.podcast_image_url || podcast?.artwork_url;
+  const showName = episode?.podcast_title || podcast?.title || "";
 
   useEffect(() => {
-    lastProgressRef.current = 0;
+    loadedIdRef.current = null;
+    lastSavedRef.current = 0;
+    lastTrackedRef.current = 0;
+    waitingForNextRef.current = false;
     setCurrentTime(0);
     setDuration(0);
     setIsPlaying(false);
+    setFailed(false);
 
-    if (audioRef.current) {
-      audioRef.current.load();
-
-      audioRef.current.play().catch(() => {
-        // Browser may block autoplay.
-      });
+    const audio = audioRef.current;
+    if (audio) {
+      audio.load();
+      // A restored episode waits for the listener to press play
+      if (autoPlay) audio.play().catch(() => {});
     }
+  }, [episode?.id]);
+
+  // The next page of episodes arrived after we asked for it
+  useEffect(() => {
+    if (waitingForNextRef.current && nextEpisode) {
+      waitingForNextRef.current = false;
+      onChangeEpisode(nextEpisode);
+    }
+  }, [nextEpisode, onChangeEpisode]);
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume, episode?.id]);
+
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const close = (event) => event.key === "Escape" && setExpanded(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [expanded]);
+
+  // Leave room under the page so the player never hides the last items
+  useEffect(() => {
+    if (!episode) return undefined;
+    document.body.classList.add("has-player");
+    return () => document.body.classList.remove("has-player");
   }, [episode]);
 
-  if (!episode) {
-    return null;
+  // Shrink out of the way as soon as the listener starts typing a search
+  useEffect(() => {
+    const onFocus = (event) => {
+      if (event.target.matches('input[type="search"], input[type="text"]')) {
+        setTucked(true);
+      }
+    };
+    document.addEventListener("focusin", onFocus);
+    return () => document.removeEventListener("focusin", onFocus);
+  }, []);
+
+  useEffect(() => {
+    onPlayingChange?.(isPlaying);
+  }, [isPlaying, onPlayingChange]);
+
+  // Lets episode lists pause and resume the current episode
+  useEffect(() => {
+    const toggle = () => togglePlay();
+    window.addEventListener("podora:toggle", toggle);
+    return () => window.removeEventListener("podora:toggle", toggle);
+  }, []);
+
+  function openShow() {
+    setExpanded(false);
+    onOpenShow?.(podcast);
   }
 
-  function handlePlay() {
-    setIsPlaying(true);
-
-    onTrackEvent?.({
-      event_type: "audio_play",
-      episode_id: episode.id,
-      podcast_id: episode.podcast_id ?? null,
-      source: "audio_player",
-      value: audioRef.current?.currentTime ?? 0,
-    });
-  }
-
-  function handlePause() {
-    setIsPlaying(false);
-
-    const time = audioRef.current?.currentTime ?? 0;
-
-    onTrackEvent?.({
-      event_type: "audio_pause",
-      episode_id: episode.id,
-      podcast_id: episode.podcast_id ?? null,
-      source: "audio_player",
-      value: time,
-    });
-  }
-
-  function handleProgress() {
-    const time = audioRef.current?.currentTime ?? 0;
-
-    setCurrentTime(time);
-
-    if (time - lastProgressRef.current < 30) {
-      return;
+  function playNext() {
+    if (nextEpisode) {
+      onChangeEpisode(nextEpisode);
+    } else if (onRequestNext) {
+      waitingForNextRef.current = true;
+      onRequestNext();
     }
+  }
 
-    lastProgressRef.current = time;
+  function playPrevious() {
+    if (previousEpisode) onChangeEpisode(previousEpisode);
+  }
 
+  function togglePlay() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) audio.play().catch(() => {});
+    else audio.pause();
+  }
+
+  function seekTo(time) {
+    const audio = audioRef.current;
+    if (!audio || !duration) return;
+    audio.currentTime = Math.min(Math.max(time, 0), duration);
+    setCurrentTime(audio.currentTime);
+  }
+
+  function skip(seconds) {
+    seekTo((audioRef.current?.currentTime ?? 0) + seconds);
+  }
+
+  // Lock screen and headphone buttons, where the browser supports them
+  useEffect(() => {
+    if (!episode || !("mediaSession" in navigator)) return;
+
+    navigator.mediaSession.metadata = new window.MediaMetadata({
+      title: episode.title,
+      artist: showName,
+      artwork: artwork ? [{ src: artwork }] : [],
+    });
+
+    const actions = {
+      play: togglePlay,
+      pause: togglePlay,
+      seekbackward: () => skip(-15),
+      seekforward: () => skip(30),
+      previoustrack: previousEpisode ? playPrevious : null,
+      nexttrack: playNext,
+    };
+
+    Object.entries(actions).forEach(([name, handler]) => {
+      try {
+        navigator.mediaSession.setActionHandler(name, handler);
+      } catch {
+        // Some browsers don't support every action.
+      }
+    });
+  });
+
+  if (!episode) return null;
+
+  function track(type, value) {
     onTrackEvent?.({
-      event_type: "audio_progress",
+      event_type: type,
       episode_id: episode.id,
       podcast_id: episode.podcast_id ?? null,
       source: "audio_player",
-      value: time,
+      value,
     });
   }
 
   function handleLoadedMetadata() {
-    setDuration(audioRef.current?.duration ?? 0);
+    const audio = audioRef.current;
+    loadedIdRef.current = episode.id;
+    setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
+    audio.playbackRate = speed;
+
+    const saved = readSaved("podora:positions", {})[episode.id];
+    if (saved && saved < audio.duration - 15) audio.currentTime = saved;
+  }
+
+  function remember() {
+    if (loadedIdRef.current !== episode.id) return;
+    savePosition(episode.id, audioRef.current.currentTime);
+  }
+
+  function handleTimeUpdate() {
+    const time = audioRef.current.currentTime;
+    setCurrentTime(time);
+
+    if (Math.abs(time - lastSavedRef.current) >= 5) {
+      lastSavedRef.current = time;
+      remember();
+    }
+
+    if (time - lastTrackedRef.current >= 30) {
+      lastTrackedRef.current = time;
+      track("audio_progress", time);
+    }
   }
 
   function handleEnded() {
     setIsPlaying(false);
-
-    onTrackEvent?.({
-      event_type: "audio_complete",
-      episode_id: episode.id,
-      podcast_id: episode.podcast_id ?? null,
-      source: "audio_player",
-      value: audioRef.current?.duration ?? null,
-    });
+    savePosition(episode.id, 0);
+    track("audio_complete", audioRef.current.duration);
+    playNext();
   }
 
-  function handlePlayPause() {
-    if (!audioRef.current) {
-      return;
-    }
-
-    if (audioRef.current.paused) {
-      audioRef.current.play().catch(() => {});
-    } else {
-      audioRef.current.pause();
-    }
+  function changeSpeed(event) {
+    const value = Number(event.target.value);
+    setSpeed(value);
+    save("podora:speed", value);
+    if (audioRef.current) audioRef.current.playbackRate = value;
   }
 
-  const currentEpisodeIndex =
-    episodes?.findIndex(
-      (item) => item.id === episode.id
-    );
-
-  const previousEpisode =
-    currentEpisodeIndex > 0
-      ? episodes[currentEpisodeIndex - 1]
-      : null;
-
-  const nextEpisode =
-    currentEpisodeIndex >= 0 &&
-    currentEpisodeIndex < episodes.length - 1
-      ? episodes[currentEpisodeIndex + 1]
-      : null;
-
-  function handlePrevious() {
-    if (!previousEpisode) {
-      return;
-    }
-
-    onChangeEpisode(previousEpisode);
+  function changeVolume(event) {
+    const value = Number(event.target.value);
+    setVolume(value);
+    save("podora:volume", value);
   }
 
-  function handleNext() {
-    if (nextEpisode) {
-      onChangeEpisode(nextEpisode);
-      return;
-    }
+  const percent = duration ? (currentTime / duration) * 100 : 0;
 
-    onRequestNext?.();
-  }
-
-  function handleRewind() {
-    if (!audioRef.current) {
-      return;
-    }
-
-    audioRef.current.currentTime = Math.max(
-      0,
-      audioRef.current.currentTime - 15
-    );
-  }
-
-  function handleForward() {
-    if (!audioRef.current) {
-      return;
-    }
-
-    audioRef.current.currentTime = Math.min(
-      audioRef.current.duration || Infinity,
-      audioRef.current.currentTime + 30
-    );
-  }
-
-  function handleSeek(event) {
-    if (!audioRef.current || !duration) {
-      return;
-    }
-
-    const nextTime = Number(event.target.value);
-
-    audioRef.current.currentTime = nextTime;
-    setCurrentTime(nextTime);
-  }
-
-  const progressPercentage =
-    duration > 0
-      ? (currentTime / duration) * 100
-      : 0;
+  const mini = tucked && !expanded;
 
   return (
-    <div className="audio-player">
-      <div className="audio-player-main">
-        {episode.podcast_image_url && (
-          <img
-            className="audio-player-artwork"
-            src={episode.podcast_image_url}
-            alt=""
-          />
-        )}
-
-        <div className="audio-player-info">
-          <span className="audio-player-label">
-            NOW PLAYING
-          </span>
-
-          <h3>{episode.title}</h3>
-
-          {episode.podcast_title && (
-            <p className="audio-player-podcast">
-              {episode.podcast_title}
-            </p>
-          )}
-        </div>
-      </div>
-
+    <div
+      data-tucked={mini}
+      className={expanded ? "player is-expanded" : "player"}
+      role="region"
+      aria-label="Audio player"
+    >
       <audio
         ref={audioRef}
         src={episode.media_url}
-        onPlay={handlePlay}
-        onPause={handlePause}
-        onTimeUpdate={handleProgress}
         onLoadedMetadata={handleLoadedMetadata}
+        onTimeUpdate={handleTimeUpdate}
+        onPlay={() => {
+          setIsPlaying(true);
+          setFailed(false);
+          track("audio_play", audioRef.current.currentTime);
+        }}
+        onPause={() => {
+          setIsPlaying(false);
+          remember();
+          track("audio_pause", audioRef.current.currentTime);
+        }}
         onEnded={handleEnded}
-      >
-        Your browser does not support audio playback.
-      </audio>
+        onError={() => setFailed(true)}
+      />
 
-      <div className="audio-player-controls">
-        <button
-          type="button"
-          className="audio-player-control audio-player-skip"
-          onClick={handlePrevious}
-          disabled={!previousEpisode}
-          aria-label="Previous episode"
-          title="Previous episode"
-        >
-          ‹
-        </button>
+      <div className="player-top">
+        <div className="player-info">
+          <button type="button" className="player-art"
+            onClick={() => (mini ? setTucked(false) : setExpanded(!expanded))}
+            aria-label={mini ? "Show player" : expanded ? "Minimise player" : "Open player"}>
+            {artwork ? <img src={artwork} alt="" /> : "♪"}
+          </button>
+          <span>
+            <button type="button" className="player-title"
+              onClick={() => setExpanded(!expanded)}>
+              {episode.title}
+            </button>
+            {failed ? (
+              <small>Couldn’t play this episode</small>
+            ) : (
+              podcast && onOpenShow && (
+                <button type="button" className="player-show" onClick={openShow}>
+                  {showName} ›
+                </button>
+              )
+            )}
+          </span>
+        </div>
 
-        <button
-          type="button"
-          className="audio-player-control audio-player-rewind"
-          onClick={handleRewind}
-          aria-label="Rewind 15 seconds"
-          title="Rewind 15 seconds"
-        >
-          ↶
-        </button>
-
-        <button
-          type="button"
-          className="audio-player-play"
-          onClick={handlePlayPause}
-          aria-label={isPlaying ? "Pause" : "Play"}
-          title={isPlaying ? "Pause" : "Play"}
-        >
-          {isPlaying ? "Ⅱ" : "▶"}
-        </button>
-
-        <button
-          type="button"
-          className="audio-player-control audio-player-forward"
-          onClick={handleForward}
-          aria-label="Forward 30 seconds"
-          title="Forward 30 seconds"
-        >
-          ↷
-        </button>
-
-        <button
-          type="button"
-          className="audio-player-control audio-player-skip"
-          onClick={handleNext}
-          aria-label="Next episode"
-          title="Next episode"
-        >
-          ›
-        </button>
+        <div className="player-buttons">
+          <button type="button" className="player-extra" onClick={playPrevious}
+            disabled={!previousEpisode} aria-label="Previous episode">⏮</button>
+          <button type="button" className="player-extra" onClick={() => skip(-15)}
+            aria-label="Back 15 seconds">−15</button>
+          <button type="button" className="player-play" onClick={togglePlay}
+            aria-label={isPlaying ? "Pause" : "Play"}>
+            {isPlaying ? "❚❚" : "▶"}
+          </button>
+          <button type="button" className="player-extra" onClick={() => skip(30)}
+            aria-label="Forward 30 seconds">+30</button>
+          <button type="button" onClick={playNext} aria-label="Next episode">⏭</button>
+          {!expanded && (
+            <button type="button" onClick={() => setTucked(true)}
+              aria-label="Hide player">▾</button>
+          )}
+          <button type="button" onClick={onClose} aria-label="Close player">×</button>
+        </div>
       </div>
 
-      <div className="audio-player-progress">
-        <input
-          type="range"
-          min="0"
-          max={duration || 0}
-          step="1"
+      <div className="player-timeline">
+        <span>{formatTime(currentTime)}</span>
+        <input type="range" min="0" max={duration || 0} step="1"
           value={Math.min(currentTime, duration || 0)}
-          onChange={handleSeek}
-          aria-label="Audio progress"
-          style={{
-            "--audio-progress": `${progressPercentage}%`,
-          }}
-        />
+          onChange={(event) => seekTo(Number(event.target.value))}
+          aria-label="Seek" style={{ "--percent": `${percent}%` }} />
+        <span>{formatTime(duration)}</span>
       </div>
 
-      <button
-        type="button"
-        className="audio-player-close"
-        onClick={onClose}
-        aria-label="Close audio player"
-        title="Close"
-      >
-        ×
-      </button>
+      {expanded && (
+        <div className="player-settings">
+          <label>
+            Speed
+            <select value={speed} onChange={changeSpeed}>
+              {SPEEDS.map((value) => (
+                <option key={value} value={value}>{value}×</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Volume
+            <input type="range" min="0" max="1" step="0.05"
+              value={volume} onChange={changeVolume} />
+          </label>
+          <button type="button" onClick={() => setExpanded(false)}>Minimise</button>
+        </div>
+      )}
     </div>
   );
 }

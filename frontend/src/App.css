@@ -2650,3 +2650,23 @@ main {
   .featured-section .featured-episode { grid-template-columns: 1fr; gap: 16px; }
   .featured-section .featured-artwork { max-width: 180px; }
 }
+
+/* Keep pages inside the phone screen */
+.app { overflow-x: clip; }
+.app img { max-width: 100%; }
+.podcast-page, .podcast-page-episodes, .podcast-page-info { min-width: 0; }
+.podcast-episode-tools { flex-wrap: wrap; }
+.podcast-episode-tools::before { top: 23px; }
+
+/* No sideways movement: only the category rows scroll left and right */
+html, body { width: 100%; max-width: 100%; overflow-x: hidden; overscroll-behavior-x: none; }
+@supports (overflow: clip) { html, body { overflow-x: clip; } }
+body { display: block; min-width: 0; }
+#root, .app, main, main section, .shelf { width: 100%; min-width: 0; margin-inline: auto; }
+#root { max-width: none; padding: 0; }
+.shelf-row { contain: inline-size; width: 100%; min-width: 0; overscroll-behavior-x: contain; }
+
+@media (max-width: 700px) {
+  .search-bar { flex-wrap: wrap; }
+  .search-bar input { flex-basis: 100%; }
+}

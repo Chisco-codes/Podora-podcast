@@ -6,6 +6,7 @@ import AudioPlayer from "./components/AudioPlayer";
 import PodcastPage from "./components/PodcastPage";
 import EpisodePage from "./components/EpisodePage";
 import PodcastShelf from "./components/PodcastShelf";
+import LatestEpisodes from "./components/LatestEpisodes";
 
 import "./App.css";
 
@@ -126,11 +127,46 @@ function App() {
   const [selectedEpisode, setSelectedEpisode] =
     useState(null);
 
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+
+  // What was playing before the page was refreshed
+  const [lastSession] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("podora:session"));
+    } catch {
+      return null;
+    }
+  });
+
   const [currentEpisode, setCurrentEpisode] =
-    useState(null);
+    useState(lastSession?.episode ?? null);
 
   const [audioEpisodes, setAudioEpisodes] =
-    useState([]);
+    useState(lastSession?.queue ?? []);
+
+  useEffect(() => {
+    try {
+      if (!currentEpisode) {
+        localStorage.removeItem("podora:session");
+        return;
+      }
+
+      const index = audioEpisodes.findIndex(
+        (item) => item.id === currentEpisode.id
+      );
+      const start = Math.max(0, index - 10);
+
+      localStorage.setItem(
+        "podora:session",
+        JSON.stringify({
+          episode: currentEpisode,
+          queue: audioEpisodes.slice(start, start + 50),
+        })
+      );
+    } catch {
+      // Storage can be unavailable; playback still works.
+    }
+  }, [currentEpisode, audioEpisodes]);
 
   // -------------------------
   // VIEW STATE
@@ -148,6 +184,14 @@ function App() {
 
   const [searchQuery, setSearchQuery] =
     useState("");
+
+  const [searchFailed, setSearchFailed] = useState(false);
+
+  // Matching shows and any spelling correction for the search
+  const [searchExtras, setSearchExtras] = useState({
+    shows: [],
+    corrected: null,
+  });
 
   // -------------------------
   // PAGINATION STATE
@@ -271,7 +315,7 @@ function App() {
   // PLAY EPISODE
   // -------------------------
 
-  function handlePlay(episode) {
+  function handlePlay(episode, queue) {
     trackEvent({
       event_type: "episode_play_requested",
       episode_id: episode.id,
@@ -279,7 +323,9 @@ function App() {
       source: currentView,
     });
 
-    if (currentView === "podcast") {
+    if (queue) {
+      setAudioEpisodes(queue);
+    } else if (currentView === "podcast") {
       setAudioEpisodes(podcastEpisodes);
     } else if (
       currentView === "episode" &&
@@ -316,6 +362,8 @@ function App() {
     }
 
     setSearchQuery(cleanedQuery);
+    setSearchExtras({ shows: [], corrected: null });
+    setSearchFailed(false);
     setPage(0);
     setIsLoadingEpisodes(true);
 
@@ -336,12 +384,18 @@ function App() {
       .then((data) => {
         setEpisodes(data.results);
         setTotalEpisodes(data.total);
+        setSearchExtras({
+          shows: data.shows || [],
+          corrected: data.corrected_query,
+        });
       })
       .catch((error) => {
         console.error(
           "Search error:",
           error
         );
+
+        setSearchFailed(true);
 
         setEpisodes([]);
         setTotalEpisodes(0);
@@ -847,7 +901,7 @@ function App() {
                       Search Results
                     </h2>
 
-                    <p>
+                    <p hidden={searchFailed}>
                       {totalEpisodes}{" "}
                       {totalEpisodes === 1
                         ? "episode"
@@ -857,9 +911,36 @@ function App() {
                   </div>
                 </div>
 
+                {searchExtras.corrected && (
+                  <p className="search-correction">
+                    Showing results for{" "}
+                    <strong>{searchExtras.corrected}</strong>
+                  </p>
+                )}
+
+                {searchExtras.shows.length > 0 && (
+                  <PodcastShelf
+                    layout="grid"
+                    title="Shows and audiobooks"
+                    podcasts={searchExtras.shows}
+                    onOpen={handleOpenPodcast}
+                  />
+                )}
+
                 {isLoadingEpisodes ? (
                   <div className="episodes-message">
                     Loading episodes...
+                  </div>
+                ) : searchFailed ? (
+                  <div className="episodes-message" role="alert">
+                    We couldn’t reach Podora. Check your connection.{" "}
+                    <button
+                      type="button"
+                      className="category-pill"
+                      onClick={() => handleSearch(searchQuery)}
+                    >
+                      Try again
+                    </button>
                   </div>
                 ) : episodes.length === 0 ? (
                   <div className="episodes-message">
@@ -1163,97 +1244,19 @@ function App() {
                 <section className="episodes-section discovery-section latest-section">
                   <div className="section-heading">
                     <div>
-                      <p className="section-label">
-                        {page === 0
-                          ? "LATEST"
-                          : "MORE EPISODES"}
-                      </p>
-
-                      <h2>
-                        {page === 0
-                          ? "Recently published"
-                          : "More to discover"}
-                      </h2>
-
-                      <p>
-                        {page === 0
-                          ? "Fresh episodes from the podcasts we currently follow."
-                          : "Keep exploring the latest episodes in the collection."}
-                      </p>
+                      <p className="section-label">LATEST</p>
+                      <h2>Recently published</h2>
+                      <p>Fresh episodes from the podcasts we currently follow.</p>
                     </div>
                   </div>
 
-                  {episodes.length === 0 && isLoadingEpisodes ? (
-                    <div className="episodes-message">
-                      Loading episodes...
-                    </div>
-                  ) : episodes.length === 0 ? (
-                    <div className="episodes-message">
-                      No episodes available.
-                    </div>
-                  ) : (
-                    <div className="episode-list">
-                      {episodes
-                        .slice(
-                          page === 0 ? 1 : 0
-                        )
-                        .map((episode) => (
-                          <EpisodeCard
-                            key={episode.id}
-                            episode={episode}
-                            onPlay={handlePlay}
-                            onOpenEpisode={
-                              handleOpenEpisode
-                            }
-                            podcastArtworkUrl={
-                              podcasts.find(
-                                (podcast) =>
-                                  podcast.title ===
-                                  episode.podcast_title
-                              )?.artwork_url
-                            }
-                          />
-                        ))}
-                    </div>
-                  )}
-
-                  <div className="pagination">
-                    <button
-                      type="button"
-                      onClick={
-                        handlePreviousPage
-                      }
-                      disabled={page === 0}
-                    >
-                      Previous
-                    </button>
-
-                    <span>
-                      Page {page + 1} of{" "}
-                      {Math.max(
-                        1,
-                        Math.ceil(
-                          totalEpisodes /
-                            HOME_PAGE_SIZE
-                        )
-                      )}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={handleNextPage}
-                      disabled={
-                        page >=
-                        Math.ceil(
-                          totalEpisodes /
-                            HOME_PAGE_SIZE
-                        ) -
-                          1
-                      }
-                    >
-                      Next
-                    </button>
-                  </div>
+                  <LatestEpisodes
+                    apiUrl={API_URL}
+                    currentId={currentEpisode?.id}
+                    isPlaying={isAudioPlaying}
+                    onPlay={handlePlay}
+                    onOpen={handleOpenEpisode}
+                  />
                 </section>
               </>
             )}
@@ -1326,6 +1329,10 @@ function App() {
         {currentEpisode && (
           <div ref={audioPlayerRef}>
             <AudioPlayer
+          podcasts={podcasts}
+              autoPlay={currentEpisode !== lastSession?.episode}
+              onOpenShow={handleOpenPodcast}
+              onPlayingChange={setIsAudioPlaying}
               episode={currentEpisode}
               onClose={() =>
                 setCurrentEpisode(null)
